@@ -3,7 +3,7 @@ const express=require('express');
 const helmet=require('helmet');
 const {rateLimit}=require('express-rate-limit');
 const {Pool}=require('pg');
-const {readFileSync}=require('node:fs');
+const {readFileSync,readdirSync}=require('node:fs');
 const path=require('node:path');
 const {randomUUID,randomBytes,createHash,scrypt,timingSafeEqual}=require('node:crypto');
 const {promisify}=require('node:util');
@@ -198,7 +198,8 @@ if(require.main===module){
  const app=createApp(pool,{secure,origin,registrationCode:process.env.REGISTRATION_CODE});
  const port=Number(process.env.PORT||3000);
  let server,retryTimer,retries=180,shuttingDown=false;
- const startServer=()=>{if(shuttingDown)return;server=app.listen(port,'0.0.0.0',err=>{if(!err){console.log('CET-6 web listening on '+server.address()?.port);return;}if(err.code==='EADDRINUSE'&&retries-->0){console.warn('Port '+port+' busy, retrying...');retryTimer=setTimeout(startServer,1000);return;}console.error(err);process.exit(1);});};
+ const evictStale=()=>{if(process.platform!=='linux')return;try{for(const d of readdirSync('/proc')){const pid=Number(d);if(!pid||pid===process.pid)continue;try{if(readFileSync('/proc/'+pid+'/cmdline','utf8').includes('server/index.cjs'))process.kill(pid,'SIGTERM');}catch{}}}catch{}};
+ const startServer=()=>{if(shuttingDown)return;server=app.listen(port,'0.0.0.0',err=>{if(!err){console.log('CET-6 web listening on '+server.address()?.port);return;}if(err.code==='EADDRINUSE'&&retries-->0){evictStale();console.warn('Port '+port+' busy, retrying...');retryTimer=setTimeout(startServer,1000);return;}console.error(err);process.exit(1);});};
  startServer();
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{shuttingDown=true;clearTimeout(retryTimer);setTimeout(()=>process.exit(0),3000).unref();if(!server?.listening){Promise.resolve(pool?.end()).finally(()=>process.exit(0));return;}server.closeAllConnections?.();server.close(()=>Promise.resolve(pool?.end()).finally(()=>process.exit(0)));});
 }
