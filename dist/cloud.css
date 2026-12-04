@@ -1,12 +1,40 @@
-#cloud-button{white-space:nowrap}
-#cloud-button.logged-in{background:#e3f3ee;color:#14443b;border-color:#9fd2c4;font-weight:600}
-#cloud-dialog{max-width:min(33rem,calc(100vw - 2rem))}
-#cloud-panel{padding:1rem 1.25rem 1.25rem}
-#cloud-auth label{display:grid;gap:.35rem;margin:.65rem 0}
-#cloud-auth input{width:100%;padding:.55rem .75rem;border:1px solid var(--line);border-radius:.45rem}
+#cloud-button{white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;color:var(--green);background:var(--soft);font-weight:600}
+#cloud-button.logged-in{background:#dff2eb;color:#14443b;border-color:#96ccb9;font-weight:600}
+body.dark #cloud-button.logged-in{background:#1e3b31;color:#cbeee0;border-color:#3b6b59}
+.sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sidebar-close{display:none;min-width:40px;min-height:40px;font-size:18px;color:var(--muted)}
+.side-account-btn{margin-top:16px;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--soft);color:var(--green);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.side-account-btn.logged-in{background:#dff2eb;color:#14443b;border-color:#96ccb9}
+body.dark .side-account-btn.logged-in{background:#1e3b31;color:#cbeee0;border-color:#3b6b59}
+#sidebar-backdrop{position:fixed;inset:0;background:#0e1f186b;backdrop-filter:blur(2px);z-index:115}
+#sidebar-backdrop[hidden]{display:none!important}
+#cloud-dialog{width:min(28rem,calc(100vw - 1.5rem));max-width:none;padding:1.25rem;margin:auto;border-radius:18px}
+#cloud-panel{padding:.25rem .15rem .1rem}
+#cloud-auth label{display:grid;gap:.35rem;margin:.65rem 0;font-size:13px;font-weight:500}
+#cloud-auth input{width:100%;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.55rem;font-size:16px;background:var(--bg);color:var(--text)}
 #cloud-panel [hidden]{display:none!important}
-#cloud-status{min-height:2rem;padding:.6rem .8rem;background:var(--soft,#eef5f3);color:#173e37;border-radius:.5rem}
-.cloud-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+#cloud-status{min-height:2rem;padding:.65rem .85rem;background:var(--soft,#eef5f3);color:var(--text);border-radius:.55rem;font-size:12px;line-height:1.6}
+.cloud-actions{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.75rem;align-items:center}
+.cloud-actions button{min-height:42px;padding:8px 15px;border-radius:10px}
+.cloud-actions #cloud-login,.cloud-actions #cloud-register{flex:1;min-width:110px;font-weight:600}
+.cloud-actions #cloud-skip{width:100%;text-align:center;padding:6px;font-size:12px}
 .cloud-analysis{margin-block:1rem;padding:1rem 1.25rem}
 .cloud-analysis ul{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin-block:.5rem;padding-inline-start:1.25rem}
-@media (max-width:620px){#cloud-button{font-size:.73rem;padding-inline:.35rem}}
+@media(max-width:850px){
+ .sidebar{position:fixed;top:0;bottom:0;left:0;width:min(280px,82vw);height:100vh;height:100dvh;padding:18px 16px calc(24px + env(safe-area-inset-bottom,0px));z-index:120;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;transform:translateX(-104%);transition:transform .22s cubic-bezier(.2,.8,.2,1);box-shadow:none!important}
+ .sidebar.open{transform:translateX(0);box-shadow:12px 0 36px #0000002e!important}
+ .sidebar-close{display:inline-grid;place-items:center}
+ .sidebar .nav-caption{margin:18px 10px 8px}
+ .sidebar .side-line{margin:14px 10px 0}
+ .sidebar .reserve-box{margin-top:18px;margin-bottom:16px;flex-shrink:0}
+ .sidebar nav button{height:44px;font-size:14px;border-radius:10px}
+ .app{margin-left:0!important}
+ .menu-toggle{display:inline-grid!important;place-items:center;min-width:42px;min-height:42px}
+ body.drawer-open{overflow:hidden}
+}
+@media(max-width:740px){
+ .topbar .top-tools{display:flex!important;margin-left:auto;gap:6px;flex:none}
+ .topbar #offline-indicator,.topbar .version-chip{display:none!important}
+ .topbar #cloud-button{display:inline-flex!important;align-items:center;padding:6px 11px;font-size:12px;min-height:36px;max-width:44vw;overflow:hidden;text-overflow:ellipsis}
+ .study-ink-bar:has(.ink-active) .top-tools{display:none!important}
+}

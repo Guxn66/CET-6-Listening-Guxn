@@ -8,8 +8,9 @@ async function api(route,body){
  return value;
 }
 function attach(store,changed){
- const dialog=$('cloud-dialog'),form=$('cloud-auth'),status=$('cloud-status'),button=$('cloud-button'),invite=$('cloud-invite'),sideNote=document.querySelector('.side-bottom span:last-child');
- let user=null,running=null,authenticating=false,registration=false,inviteRequired=false,last=null,inBackoff=0;
+ const dialog=$('cloud-dialog'),form=$('cloud-auth'),status=$('cloud-status'),button=$('cloud-button'),sideBtn=$('side-cloud-button'),skipBtn=$('cloud-skip'),invite=$('cloud-invite'),sideNote=document.querySelector('.side-bottom span:last-child');
+ let user=null,running=null,authenticating=false,registration=false,inviteRequired=false,last=null,inBackoff=0,prompted=false;
+ function closeDrawer(){$('sidebar')?.classList.remove('open');const bg=$('sidebar-backdrop');if(bg)bg.hidden=true;document.body.classList.remove('drawer-open');}
  function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>{t.hidden=true;},3200);}
  function show(message){status.textContent=message;button.title=message;}
  function controls(meta){
@@ -19,8 +20,12 @@ function attach(store,changed){
   $('cloud-enable').hidden=!user||!!meta;
   $('cloud-sync-now').hidden=!user||meta?.owner!==user.id;
   $('cloud-logout').hidden=!user;
-  button.textContent=user?'👤 '+user.username+' · 已同步':'登录 / 注册';
+  button.textContent=user?'👤 '+user.username:'登录 / 注册';
   button.classList.toggle('logged-in',!!user);
+  if(sideBtn){
+   sideBtn.textContent=user?'👤 @'+user.username+' · 已同步':'👤 点击登录 / 注册云同步';
+   sideBtn.classList.toggle('logged-in',!!user);
+  }
   if(sideNote)sideNote.textContent=user?'已登录 @'+user.username+' · 自动云同步':'未登录 · 记录暂存此设备';
  }
  async function align(){
@@ -35,6 +40,9 @@ function attach(store,changed){
    const r=await api('me');user=r.user;registration=r.registration;inviteRequired=!!r.inviteRequired;
    if(user&&store.switchAccount){if(await store.switchAccount(user.id))changed(true);}
    await align();
+   if(!user&&registration&&!prompted&&sessionStorage.getItem('cet6-skip-login')!=='1'){
+    prompted=true;closeDrawer();if(!dialog.open)dialog.showModal();
+   }
   }catch(e){await align();show(!navigator.onLine?'当前离线，学习继续保存在此设备。':e.message);}
  }
  async function run(force=false){
@@ -61,11 +69,14 @@ function attach(store,changed){
   };
   running=(navigator.locks?navigator.locks.request('cet6-cloud-sync',task):task()).finally(()=>{running=null;});return running;
  }
- button.addEventListener('click',async()=>{
-  if(!dialog.open)dialog.showModal();
+ async function openDialog(){
+  closeDrawer();if(!dialog.open)dialog.showModal();
   await discover();if(user)await run(true);
- });
- $('cloud-close').addEventListener('click',()=>dialog.close());
+ }
+ button.addEventListener('click',openDialog);
+ sideBtn?.addEventListener('click',openDialog);
+ skipBtn?.addEventListener('click',()=>{try{sessionStorage.setItem('cet6-skip-login','1');}catch{}dialog.close();});
+ $('cloud-close').addEventListener('click',()=>{try{sessionStorage.setItem('cet6-skip-login','1');}catch{}dialog.close();});
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(authenticating)return;authenticating=true;
   const isNew=e.submitter?.id==='cloud-register';
