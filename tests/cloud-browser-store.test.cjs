@@ -31,3 +31,26 @@ test('IndexedDB retains offline edits across reload and rebases edits made durin
  assert.deepEqual(errors,[]);
  db.close();
 });
+test('switchAccount isolates local progress between accounts and restores on re-login',async()=>{
+ const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('cloud-isolation-test',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onerror=reject;q.onsuccess=()=>resolve(q.result);});
+ let local={...core.state(),inkNotes:{p:[{id:'ink-a'}]}},errors=[];
+ const s=new Store(db,()=>local,x=>{local=x;},e=>errors.push(e));
+ await s.init(local);
+ local={...local,answers:{q1:'A'},studySeconds:60};await s.save();
+ const userA=crypto.randomUUID(),userB=crypto.randomUUID();
+ assert.equal(await s.switchAccount(userA),true);
+ assert.equal((await s.cloudMeta()).owner,userA);
+ assert.equal(local.answers.q1,'A');
+ assert.equal(await s.switchAccount(null),true);
+ assert.equal(await s.cloudMeta(),undefined);
+ assert.deepEqual(local.answers,{});assert.deepEqual(local.inkNotes,{});
+ assert.equal(await s.switchAccount(userB),true);
+ assert.equal((await s.cloudMeta()).owner,userB);
+ assert.deepEqual(local.answers,{});
+ local={...local,answers:{q9:'D'}};await s.save();
+ assert.equal(await s.switchAccount(userA),true);
+ assert.deepEqual(local.answers,{q1:'A'});
+ assert.equal(local.inkNotes.p[0].id,'ink-a');
+ assert.deepEqual(errors,[]);
+ db.close();
+});

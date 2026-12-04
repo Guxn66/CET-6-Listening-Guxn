@@ -16,7 +16,7 @@ const web=path.join(__dirname,'../dist');
 const upstream='https://cet6-listening-lab.guxn.chatgpt.site';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const stretch=promisify(scrypt);
-const days=30*24*60*60;
+const days=365*24*60*60;
 const denied=(res,status,message)=>res.status(status).json({error:message});
 const emptyDoc=()=>({state:cloud.state(),deleted:{}});
 const missingDatabase='云端数据库尚未连接，本机练习和备份仍可使用。';
@@ -55,32 +55,43 @@ function createApp(pool,options={}){
  app.use('/api',async(_req,res,next)=>{try{await prepare();next();}catch(e){if(pool)console.error('database setup:',e.code||e.name);denied(res,503,missingDatabase);}});
  const sessionName=secure?'__Host-cet6_session':'cet6_session';
  const cookieOptions={httpOnly:true,sameSite:'lax',secure,path:'/'};
- function sessionHash(req){
+ function rawSession(req){
   const cookies=(req.get('cookie')||'').split(';').map(s=>s.trim());
   const raw=cookies.find(s=>s.startsWith(sessionName+'='))?.slice(sessionName.length+1);
-  return /^[A-Za-z0-9_-]{43}$/.test(raw||'')?hash(raw):null;
+  return /^[A-Za-z0-9_-]{43}$/.test(raw||'')?raw:null;
  }
- async function current(req){
-  const token=sessionHash(req);if(!token)return null;
-  return (await pool.query('SELECT u.id,u.username FROM cet_sessions s JOIN cet_users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()',[token])).rows[0]||null;
+ function sessionHash(req){
+  const raw=rawSession(req);
+  return raw?hash(raw):null;
+ }
+ async function current(req,res){
+  const raw=rawSession(req);if(!raw)return null;
+  const token=hash(raw);
+  const user=(await pool.query('SELECT u.id,u.username FROM cet_sessions s JOIN cet_users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()',[token])).rows[0]||null;
+  if(user&&res){
+   await pool.query("UPDATE cet_sessions SET expires_at=now()+interval '365 days' WHERE token_hash=$1",[token]).catch(()=>{});
+   res.cookie(sessionName,raw,{...cookieOptions,maxAge:days*1000});
+  }
+  return user;
  }
  async function session(req,res,user){
   const token=randomBytes(32).toString('base64url');
   const prev=sessionHash(req);
   if(prev)await pool.query('DELETE FROM cet_sessions WHERE token_hash=$1',[prev]);
   await pool.query('DELETE FROM cet_sessions WHERE expires_at<=now()');
-  await pool.query("INSERT INTO cet_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')",[hash(token),user.id]);
+  await pool.query("INSERT INTO cet_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '365 days')",[hash(token),user.id]);
   res.cookie(sessionName,token,{...cookieOptions,maxAge:days*1000});
   return res.json({user});
  }
+ const openSignup=registerCode==='*'||registerCode==='open';
  const limiter=(windowMs,limit)=>rateLimit({windowMs,limit,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'请求过于频繁，请稍后再试。'}});
  const authLimit=limiter(10*60_000,20),globalAuth=rateLimit({windowMs:60_000,limit:90,keyGenerator:()=> 'auth-global',legacyHeaders:false,message:{error:'登录繁忙，请稍后再试。'}});
- app.get('/api/me',async(req,res)=>res.json({user:await current(req),registration:!!registerCode}));
+ app.get('/api/me',async(req,res)=>res.json({user:await current(req,res),registration:!!registerCode,inviteRequired:!!registerCode&&!openSignup}));
  app.post('/api/register',authLimit,globalAuth,async(req,res)=>{
   const {invite,...credentials}=req.body||{};
-  if(!registerCode||typeof invite!=='string'||invite.length>256||!timingSafeEqual(Buffer.from(hash(invite)),Buffer.from(hash(registerCode))))return denied(res,403,'注册未开放或邀请码不正确。');
+  if(!registerCode||(!openSignup&&(typeof invite!=='string'||invite.length>256||!timingSafeEqual(Buffer.from(hash(invite)),Buffer.from(hash(registerCode))))))return denied(res,403,'注册未开放或邀请码不正确。');
   const parsed=rules.auth.safeParse(credentials);
-  if(!parsed.success)return denied(res,400,'用户名须为 3–32 位英文、数字、下划线或连字符；密码须为 12–128 个字符。');
+  if(!parsed.success)return denied(res,400,'用户名须为 3–32 位英文、数字、下划线或连字符；密码须为 6–128 个字符。');
   const {username,password}=parsed.data,salt=randomBytes(16).toString('hex');
   const derived=await stretch(password,salt,64);
   const id=randomUUID();

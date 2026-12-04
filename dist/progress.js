@@ -147,6 +147,48 @@ class Store{
   }));
   this.chain=task.catch(()=>{});return task;
  }
+ async switchAccount(nextOwner){
+  await this.save();this.pending++;
+  const task=this.chain.then(async()=>{
+   let nextState,switched=false;
+   try{nextState=await new Promise((resolve,reject)=>{
+    const tx=this.db.transaction('kv','readwrite'),st=tx.objectStore('kv');
+    const localReq=st.get('state-v2'),metaReq=st.get('cloud-v1'),inkReq=st.get('ink-ledger-v10');
+    const targetReq=st.get(nextOwner?'profile-v1:'+nextOwner:'profile-v1:guest');
+    targetReq.onsuccess=()=>{
+     const curState=copy(localReq.result||this.seed),curMeta=metaReq.result,curInk=copy(inkReq.result||{});
+     const curOwner=curMeta?.owner||null,saved=targetReq.result;
+     if(nextOwner&&curOwner===nextOwner){resolve(null);return;}
+     switched=true;
+     if(curOwner)st.put({state:curState,meta:copy(curMeta),ink:curInk},'profile-v1:'+curOwner);
+     else if(nextOwner&&saved)st.put({state:curState,ink:curInk},'profile-v1:guest');
+     const blank=()=>({...copy(this.seed),...(g.CETCloudCore?g.CETCloudCore.state():{}),inkNotes:{},reservedPlayed:[],lastPassage:undefined});
+     let outState,outMeta,outInk;
+     if(!nextOwner){
+      outState=saved?.state?copy(saved.state):blank();
+      outInk=saved?.ink?copy(saved.ink):{};outMeta=null;
+     }else if(saved){
+      outState=copy(saved.state);outInk=copy(saved.ink||{});
+      outMeta=saved.meta?copy(saved.meta):{owner:nextOwner,revision:-1,outbox:[{id:crypto.randomUUID(),seed:g.CETCloudCore.state(outState)}]};
+     }else if(!curOwner){
+      outState=curState;outInk=curInk;
+      outMeta={owner:nextOwner,revision:-1,outbox:[{id:crypto.randomUUID(),seed:g.CETCloudCore.state(outState)}]};
+      st.delete('profile-v1:guest');
+     }else{
+      outState=blank();outInk={};outMeta={owner:nextOwner,revision:-1,outbox:[]};
+     }
+     outState.inkNotes=inkApply(outState.inkNotes,outInk);
+     st.put(outInk,'ink-ledger-v10');st.put(outState,'state-v2');st.put(outState,'state');
+     if(outMeta)st.put(outMeta,'cloud-v1');else st.delete('cloud-v1');
+     resolve(outState);
+    };
+    tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('账号切换未完成'));
+   });}finally{this.pending--;}
+   if(switched&&nextState){this.baseline=copy(nextState);this.replace(copy(nextState));this.mirror(nextState);this.channel?.postMessage({account:nextOwner||null});}
+   return switched;
+  });
+  this.chain=task.catch(e=>{this.error(e);});return task;
+ }
  async acceptCloud(reply){
   await this.save();this.pending++;
   const task=this.chain.then(async()=>{

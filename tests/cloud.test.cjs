@@ -74,3 +74,27 @@ test('PostgreSQL HTTP integration: sign in, two devices, duplicate delivery, iso
   console.log('HTTP verified: persistence across app restart, distinct accounts, replay safety, offline edits and answer removal');
  }finally{if(server?.listening)await close();await db.close();}
 });
+test('open signup allows 6-char password without invite and /api/me renews 365-day cookie',async()=>{
+ const db=new PGlite();
+ const pool={query:async(...a)=>{
+   const r=a.length===1&&a[0].startsWith('CREATE TABLE')?await db.exec(a[0]):await db.query(...a);
+   return {...r,rowCount:r.rows?.length||r.affectedRows||0};
+ }};
+ pool.connect=async()=>({...pool,release(){}});
+ const server=createApp(pool,{registrationCode:'*'}).listen(0,'127.0.0.1');
+ await new Promise(r=>server.once('listening',r));
+ const origin='http://127.0.0.1:'+server.address().port;
+ try{
+  const me0=await (await fetch(origin+'/api/me')).json();
+  assert.equal(me0.registration,true);assert.equal(me0.inviteRequired,false);
+  const reg=await fetch(origin+'/api/register',{method:'POST',headers:{'content-type':'application/json',origin},body:JSON.stringify({username:'classmate1',password:'123456'})});
+  assert.equal(reg.status,200);
+  const setCookie=reg.headers.get('set-cookie')||'';
+  assert.match(setCookie,/Max-Age=31536000/);
+  const cookie=setCookie.split(';')[0];
+  const me1=await fetch(origin+'/api/me',{headers:{cookie}});
+  assert.equal(me1.status,200);
+  assert.match(me1.headers.get('set-cookie')||'',/Max-Age=31536000/);
+  assert.equal((await me1.json()).user.username,'classmate1');
+ }finally{await new Promise(r=>server.close(r));await db.close();}
+});

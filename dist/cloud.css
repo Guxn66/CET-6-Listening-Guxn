@@ -1,4 +1,5 @@
 #cloud-button{white-space:nowrap}
+#cloud-button.logged-in{background:#e3f3ee;color:#14443b;border-color:#9fd2c4;font-weight:600}
 #cloud-dialog{max-width:min(33rem,calc(100vw - 2rem))}
 #cloud-panel{padding:1rem 1.25rem 1.25rem}
 #cloud-auth label{display:grid;gap:.35rem;margin:.65rem 0}

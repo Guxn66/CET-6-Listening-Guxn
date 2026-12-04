@@ -21,6 +21,6 @@ const delta=z.strictObject({
 });
 const op=z.union([z.strictObject({id:z.uuid(),seed}),z.strictObject({id:z.uuid(),delta})]);
 module.exports={
- auth:z.strictObject({username:z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{2,31}$/),password:z.string().min(12).max(128)}),
+ auth:z.strictObject({username:z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{2,31}$/),password:z.string().min(6).max(128)}),
  sync:z.strictObject({owner:z.uuid(),revision:z.int().min(-1),ops:z.array(op).max(30)})
 };

@@ -354,9 +354,8 @@ addEventListener('beforeunload',()=>{save();});
 setInterval(()=>{if(engine.playing&&document.visibilityState==='visible'){state.studySeconds++;if(++sessionTick%15===0)save();}},1000);
 function gCloudAttach(){
  $('#cloud-button').disabled=false;
- window.CETCloud.attach(progressStore,()=>{
-  if(view==='study'||view==='reserved'||$('#modal').open)return;
-  if(document.activeElement?.matches('input,textarea,select'))return;
+ window.CETCloud.attach(progressStore,force=>{
+  if(!force&&(view==='study'||view==='reserved'||$('#modal').open||document.activeElement?.matches('input,textarea,select')))return;
   render();
  });
 }

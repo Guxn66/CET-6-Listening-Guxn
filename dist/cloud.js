@@ -8,28 +8,34 @@ async function api(route,body){
  return value;
 }
 function attach(store,changed){
- const dialog=$('cloud-dialog'),form=$('cloud-auth'),status=$('cloud-status'),button=$('cloud-button'),invite=$('cloud-invite');
- let user=null,running=null,authenticating=false,registration=false,last=null,inBackoff=0;
+ const dialog=$('cloud-dialog'),form=$('cloud-auth'),status=$('cloud-status'),button=$('cloud-button'),invite=$('cloud-invite'),sideNote=document.querySelector('.side-bottom span:last-child');
+ let user=null,running=null,authenticating=false,registration=false,inviteRequired=false,last=null,inBackoff=0;
+ function toast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>{t.hidden=true;},3200);}
  function show(message){status.textContent=message;button.title=message;}
  function controls(meta){
-  form.hidden=!!user;$('cloud-register').hidden=!registration;invite.hidden=!registration;
-  $('cloud-user').textContent=user?'当前账号：'+user.username:'';
+  form.hidden=!!user;$('cloud-register').hidden=!registration;invite.hidden=!registration||!inviteRequired;
+  $('cloud-code').required=!!registration&&inviteRequired;
+  $('cloud-user').textContent=user?'当前已记住账号：@'+user.username+'（此设备 1 年内免重复登录，其他账号独立隔离）':'';
   $('cloud-enable').hidden=!user||!!meta;
   $('cloud-sync-now').hidden=!user||meta?.owner!==user.id;
   $('cloud-logout').hidden=!user;
-  button.textContent=user&&meta?.owner===user.id?'云同步':'账号 / 同步';
+  button.textContent=user?'👤 '+user.username+' · 已同步':'登录 / 注册';
+  button.classList.toggle('logged-in',!!user);
+  if(sideNote)sideNote.textContent=user?'已登录 @'+user.username+' · 自动云同步':'未登录 · 记录暂存此设备';
  }
  async function align(){
   const meta=await store.cloudMeta();controls(meta);
-  if(!user)show(meta?'已保存到本机；登录原账号后继续同步。退出登录不会清除本机记录。':'未启用云同步。可照常使用本机练习和 JSON 备份。');
-  else if(meta?.owner&&meta.owner!==user.id)show('此浏览器已绑定另一个账号。为防串档，请退出并使用原账号，或用独立浏览器配置。');
-  else if(!meta)show('未上传任何本机学习记录。确认启用后才会合并到此账号。');
-  else show(meta.outbox.length?'有 '+meta.outbox.length+' 项等待同步。':(last?'最近一次同步：'+last.toLocaleTimeString():'等待连接云端'));
+  if(!user)show('登录后此设备会自动记住你的账号，下次打开直接进入；退出后自动隔离本机记录，方便分享给同学。');
+  else if(!meta)show('正在开启自动云同步…');
+  else show(meta.outbox.length?'有 '+meta.outbox.length+' 项等待同步…':(last?'已自动同步（'+last.toLocaleTimeString()+'）':'已连接云端，实时自动同步中'));
   return meta;
  }
  async function discover(){
-  try{const r=await api('me');user=r.user;registration=r.registration;await align();}
-  catch(e){await align();show(!navigator.onLine?'当前离线，学习继续保存在此设备。':e.message);}
+  try{
+   const r=await api('me');user=r.user;registration=r.registration;inviteRequired=!!r.inviteRequired;
+   if(user&&store.switchAccount){if(await store.switchAccount(user.id))changed(true);}
+   await align();
+  }catch(e){await align();show(!navigator.onLine?'当前离线，学习继续保存在此设备。':e.message);}
  }
  async function run(force=false){
   if(running||(!force&&Date.now()<inBackoff))return running;
@@ -63,19 +69,27 @@ function attach(store,changed){
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(authenticating)return;authenticating=true;
   const isNew=e.submitter?.id==='cloud-register';
-  const data={username:$('cloud-name').value,password:$('cloud-password').value};
-  if(isNew)data.invite=$('cloud-code').value;
-  try{const r=await api(isNew?'register':'login',data);user=r.user;form.reset();await align();await run(true);}
-  catch(err){show(err.message);}finally{authenticating=false;}
+  const data={username:$('cloud-name').value.trim(),password:$('cloud-password').value};
+  if(isNew&&inviteRequired)data.invite=$('cloud-code').value.trim();
+  try{
+   const r=await api(isNew?'register':'login',data);user=r.user;form.reset();
+   if(store.switchAccount)await store.switchAccount(user.id);else await store.enableCloud(user.id);
+   changed(true);await align();await run(true);
+   if(dialog.open)dialog.close();
+   toast((isNew?'注册成功，已自动登录 @':'欢迎回来，@')+user.username+'（此设备已记住）');
+  }catch(err){show(err.message);}finally{authenticating=false;}
  });
  $('cloud-enable').addEventListener('click',async()=>{
-  if(!user||!confirm('将当前浏览器的作答、提交记录、收藏、笔记和练习时长同步到当前账号。音频、手写及设置不会上传。确定启用？'))return;
-  try{await store.enableCloud(user.id);await run(true);}catch(e){show(e.message);}
+  if(!user)return;
+  try{if(store.switchAccount)await store.switchAccount(user.id);else await store.enableCloud(user.id);changed(true);await run(true);}catch(e){show(e.message);}
  });
  $('cloud-sync-now').addEventListener('click',async()=>{await discover();await run(true);});
  $('cloud-logout').addEventListener('click',async()=>{
-  try{await running;await api('logout',{});user=null;last=null;await align();}
-  catch(e){show(e.message);}
+  try{
+   await running;await api('logout',{});user=null;last=null;
+   if(store.switchAccount){await store.switchAccount(null);changed(true);}
+   await align();toast('已退出当前账号，本机画面已隔离清空');
+  }catch(e){show(e.message);}
  });
  addEventListener('online',async()=>{await discover();await run(true);});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)run();});
