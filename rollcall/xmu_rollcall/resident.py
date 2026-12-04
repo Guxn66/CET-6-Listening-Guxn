@@ -473,10 +473,11 @@ class Resident:
                 if self.session:
                     self.session.close()
                 self.session=None
-                self.status.update(state='retrying',pollInFlight=False,error='学校连接或登录异常，后台将持续重试')
-                self.event('学校查询失败，%s 秒后重试（%s）' % (retry,type(exc).__name__),'warning')
+                detail = f'{type(exc).__name__}：{exc}' if isinstance(exc, InputError) and str(exc) else type(exc).__name__
+                self.status.update(state='retrying',pollInFlight=False,error=f'学校连接或登录异常（{detail[:120]}），后台将持续重试')
+                self.event('学校查询失败，%s 秒后重试（%s）' % (retry, detail[:120]),'warning')
                 self.status['nextQueryAt']=milliseconds()+retry*1000
-                log.warning('School retry in %ss: %s',retry,type(exc).__name__)
+                log.warning('School retry in %ss: %s',retry,detail[:200])
                 self.next_poll=time.monotonic()+retry
                 retry=min(retry*2,30)
 
@@ -513,8 +514,8 @@ class Resident:
                 except Exception as exc:
                     if not self._relay_failed:
                         self.event('控制台连接中断，本地状态保留并自动重连','warning')
+                        log.warning('Relay unavailable: %s; local monitoring state retained',type(exc).__name__)
                     self._relay_failed=True
-                    log.warning('Relay unavailable: %s; local monitoring state retained',type(exc).__name__)
                 time.sleep(5)
         finally:
             keep_awake(False)

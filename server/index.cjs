@@ -167,7 +167,7 @@ function createApp(pool,options={}){
 }
 
 function poolFromEnv(){
- const raw=process.env.DATABASE_URL;
+ const raw=process.env.DATABASE_URL||process.env.POSTGRES_URL;
  if(!raw)return null;
  const url=new URL(raw);
  const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
@@ -186,9 +186,9 @@ if(require.main===module){
  pool?.on('error',e=>console.error('database connection:',e.code||e.name));
  const app=createApp(pool,{secure,origin,registrationCode:process.env.REGISTRATION_CODE});
  const port=Number(process.env.PORT||3000);
- let server,retries=60;
- const startServer=()=>{server=app.listen(port,'0.0.0.0',err=>{if(!err){console.log('CET-6 web listening on '+server.address()?.port);return;}if(err.code==='EADDRINUSE'&&retries-->0){console.warn('Port '+port+' busy, retrying...');setTimeout(startServer,1000);return;}console.error(err);process.exit(1);});};
+ let server,retryTimer,retries=180,shuttingDown=false;
+ const startServer=()=>{if(shuttingDown)return;server=app.listen(port,'0.0.0.0',err=>{if(!err){console.log('CET-6 web listening on '+server.address()?.port);return;}if(err.code==='EADDRINUSE'&&retries-->0){console.warn('Port '+port+' busy, retrying...');retryTimer=setTimeout(startServer,1000);return;}console.error(err);process.exit(1);});};
  startServer();
- for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{server?.closeAllConnections?.();server?.close(()=>Promise.resolve(pool?.end()).finally(()=>process.exit(0)));});
+ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{shuttingDown=true;clearTimeout(retryTimer);setTimeout(()=>process.exit(0),3000).unref();if(!server?.listening){Promise.resolve(pool?.end()).finally(()=>process.exit(0));return;}server.closeAllConnections?.();server.close(()=>Promise.resolve(pool?.end()).finally(()=>process.exit(0)));});
 }
 module.exports={createApp};
