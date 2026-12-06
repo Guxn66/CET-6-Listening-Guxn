@@ -7,8 +7,8 @@ test('full playback retains one continuous source range and real inter-question 
 });
 test('body begins one second earlier without changing legacy subtitle coordinates',()=>{
  const r=C.plan(p,'body')[0];assert.equal(r.startTime,0);assert.equal(p.continuous.bodyOffset,1);
- const mapped=C.timelinePosition(p,r,11.6);assert.equal(mapped.audioFile,p.body.audioFile);assert.ok(Math.abs(mapped.time-10.6)<1e-10);
- assert.equal(C.wordSpans(p.sentences[0]).find(w=>w.startTime<=10.6&&w.endTime>10.6)?.text,'at');
+ const mapped=C.timelinePosition(p,r,11.63);assert.equal(mapped.audioFile,p.body.audioFile);assert.ok(Math.abs(mapped.time-10.63)<1e-10);
+ assert.equal(C.wordSpans(p.sentences[0]).find(w=>w.startTime<=10.63&&w.endTime>10.63)?.text,'at');
 });
 test('question source contains full fallback prefix, label and unchanged stable ID',()=>{
  const q=p.questions[0],r=C.plan(p,'question',q.questionId)[0];assert.equal(r.questionId,'2017-06-1-q1');

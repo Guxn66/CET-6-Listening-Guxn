@@ -19,7 +19,8 @@ test('continuous sentence begins early on one full body timeline',()=>{
  assert.equal(r.startTime,0);assert.equal(r.playFrom,s.startTime+p.continuous.bodyOffset-.75);assert.equal(r.endTime,p.continuous.bodyEnd);
 });
 test('uncalibrated sentences remain approximate and zero words unplayable',()=>{
- const p=db.passages.find(p=>p.passageId==='2017-06-1-p1'),s=p.sentences.find(s=>s.sentenceId.endsWith('-s11'));
+ const p=structuredClone(db.passages.find(p=>p.passageId==='2017-06-1-p1')),s=p.sentences.find(s=>s.sentenceId.endsWith('-s11'));
+ s.startTime=null;s.endTime=null;s.words.forEach(w=>{w.startTime=null;w.endTime=null;});
  assert.equal(C.sentencePlan(p,s.sentenceId)[0].approximate,true);assert.throws(()=>C.wordPlan(p,s.sentenceId,C.wordSpans(s)[0].wordId));
 });
 test('prefix duration clamps to source bounds and does not affect full/question plans',()=>{
@@ -32,7 +33,8 @@ test('lead preference merges independently of answers and completion',()=>{
 });
 
 test('untimed continuous sentence starts near the preceding end, not its beginning',()=>{
- const p=db.passages.find(p=>p.passageId==='2017-06-1-p1'),i=p.sentences.findIndex(s=>s.sentenceId.endsWith('-s11')),s=p.sentences[i],prev=p.sentences.slice(0,i).reverse().find(x=>Number.isFinite(x.endTime));
+ const p=structuredClone(db.passages.find(p=>p.passageId==='2017-06-1-p1')),i=p.sentences.findIndex(s=>s.sentenceId.endsWith('-s11')),s=p.sentences[i],prev=p.sentences[i-1];
+ s.startTime=null;s.endTime=null;
  const r=C.sentencePlan(p,s.sentenceId,true)[0];assert.equal(r.approximate,true);assert.equal(r.sentenceId,s.sentenceId);assert.equal(r.playFrom,Math.max(0,prev.endTime+p.continuous.bodyOffset-.5));assert.ok(r.playFrom>prev.startTime+p.continuous.bodyOffset);
 });
 test('handwritten notes merge as passage-scoped progress deltas',()=>{
