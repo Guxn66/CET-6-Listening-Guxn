@@ -2,7 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 async function api(route,body){
- const r=await fetch('/api/'+route,{...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20_000)});
+ const r=await fetch('api/'+route,{...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20_000)});
  const value=await r.json();
  if(!r.ok){const e=Error(value.error||'云端请求失败');e.status=r.status;throw e;}
  return value;
