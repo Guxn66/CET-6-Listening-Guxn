@@ -8,11 +8,21 @@ const time=s=>{s=Math.max(0,Number(s)||0);return Math.floor(s/60)+':'+Math.floor
 const types={conversation:'长对话',passage:'听力篇章',lecture:'讲座 / 讲话'};
 const typeIcons={conversation:'◌',passage:'▧',lecture:'◷'};
 const rates=[.5,.75,.85,.9,1,1.1,1.25,1.5,1.75,2];
-let db=window.CET_DATA;
+const SHARD_COUNT=6;
+function tryAssembleShards(){
+ if(window.CET_DATA?.passages?.length)return window.CET_DATA;
+ const sh=window.CET_SHARDS;
+ if(!sh)return null;
+ for(let k=0;k<SHARD_COUNT;k++)if(!Array.isArray(sh[k]?.passages))return null;
+ if(!Array.isArray(sh[0]?.exams))return null;
+ window.CET_DATA={schemaVersion:sh[0].schemaVersion||1,exams:sh[0].exams,passages:Array.from({length:SHARD_COUNT},(_,k)=>sh[k].passages).flat()};
+ return window.CET_DATA;
+}
+let db=tryAssembleShards()||{schemaVersion:1,exams:[],passages:[]};
 const defaults={exclusions:{},savedWords:{},penWidth:3.2,playerStacked:false,version:1,answers:{},history:[],favorites:[],completed:[],lastPassage:null,theme:'light',rate:1,volume:.85,studySeconds:0,randomQueue:[],intensiveLead:.5,reservedPlayed:[],notes:{},optionMarks:{},inkNotes:{},reviewReasons:{}};
 let state={...defaults};
 try{state={...defaults,...JSON.parse(localStorage.getItem('cet6-state-v1')||'null')};}catch{}
-let idb,view='library',currentId=state.lastPassage||db.passages[0]?.passageId,tab='practice',filterYear='all',filterType='all',filterStatus='all',sort='asc',query='',filterExam='all',submitted=false,reviewSnapshot=null,showAllTranslation=false,showEvidence=false,markMode=false,sentenceLoop=false,continueSentence=true,autoNext=false,currentSentence=null,evidenceId=null,activeReserved=null,storedPaths=new Set(),reservedFiles=[],lastManualScroll=0,activeWordKey=null,toastTimer,sessionTick=0;
+let idb,view='library',currentId=state.lastPassage||db.passages?.[0]?.passageId,tab='practice',filterYear='all',filterType='all',filterStatus='all',sort='asc',query='',filterExam='all',submitted=false,reviewSnapshot=null,showAllTranslation=false,showEvidence=false,markMode=false,sentenceLoop=false,continueSentence=true,autoNext=false,currentSentence=null,evidenceId=null,activeReserved=null,storedPaths=new Set(),reservedFiles=[],lastManualScroll=0,activeWordKey=null,toastTimer,sessionTick=0;
 let hasLegacyRecordings=false;
 const resources=()=>C.trainingPassages(db);
 const exams=()=>C.trainingExams(db);
@@ -683,5 +693,31 @@ function gCloudAttach(){
   render();
  });
 }
-async function init(){const errors=C.validate(db);if(errors.length)throw Error('内置数据未通过校验：'+errors.join('；'));try{idb=await openDB();const catalog=await get('kv','catalog');if(catalog&&!await get('kv','pre-v6-catalog'))await put('kv','pre-v6-catalog',catalog);db=C.mergeCatalog(db,catalog);const saved=await get('kv','state');if(saved){state={...defaults,...C.mergeLearningStates(state,saved)};}if(!await get('kv','pre-v6-state'))await put('kv','pre-v6-state',state);if(!await get('kv','pre-v5-state'))await put('kv','pre-v5-state',state);storedPaths=new Set([...(await keys('files')),...Object.keys(window.CET_EMBEDDED_AUDIO||{})]);reservedFiles=await get('kv','reservedFiles')||[];hasLegacyRecordings=(await keys('recordings')).length>0;}catch(e){notify('浏览器持久存储不可用：'+e.message);}if(!resources().some(p=>p.passageId===currentId))currentId=resources()[0]?.passageId;if(!window.CET_EMBEDDED_AUDIO&&'serviceWorker'in navigator&&location.protocol!=='file:'){navigator.serviceWorker.register('sw.js?v=6').catch(e=>console.info('离线外壳注册失败',e.message));}if(idb){progressStore=new CETProgress.Store(idb,()=>state,s=>{state={...defaults,...s};updateCounts();drawInk();},handleError);await progressStore.init(state);if(resources().some(p=>p.passageId===state.lastPassage))currentId=state.lastPassage;}engine.rate=state.rate;engine.volume=state.volume;save();initNavigation();if(progressStore){gCloudAttach();}}
+async function ensureCatalog(){
+ if(tryAssembleShards()?.passages?.length){db=window.CET_DATA;return;}
+ if(idb){
+  try{const cached=await get('kv','bundled-catalog-v4');if(cached?.passages?.length&&!C.validate(cached).length){window.CET_DATA=db=cached;return;}}catch{}
+ }
+ window.CET_SHARDS=window.CET_SHARDS||{};
+ let lastErr;
+ for(let k=0;k<SHARD_COUNT;k++){
+  if(Array.isArray(window.CET_SHARDS[k]?.passages)&&(k>0||Array.isArray(window.CET_SHARDS[0]?.exams)))continue;
+  let ok=false;
+  for(let i=0;i<3&&!ok;i++){
+   try{
+    const r=await fetch('data/catalog-s'+k+'.json?v=7');
+    if(!r.ok)throw Error('HTTP '+r.status);
+    window.CET_SHARDS[k]=await r.json();
+    ok=true;
+   }catch(e){lastErr=e;await new Promise(res=>setTimeout(res,350*(i+1)));}
+  }
+ }
+ if(tryAssembleShards()?.passages?.length&&!C.validate(window.CET_DATA).length){
+  db=window.CET_DATA;
+  if(idb)put('kv','bundled-catalog-v4',db).catch(()=>{});
+  return;
+ }
+ throw Error('题库加载中断（'+(lastErr?.message||'网络波动')+'），请点击刷新重试');
+}
+async function init(){try{idb=await openDB();}catch(e){notify('浏览器持久存储不可用：'+e.message);}await ensureCatalog();if(idb&&window.CET_DATA?.passages?.length){get('kv','bundled-catalog-v4').then(c=>{if(!c)return put('kv','bundled-catalog-v4',window.CET_DATA);}).catch(()=>{});}const errors=C.validate(db);if(errors.length)throw Error('内置数据未通过校验：'+errors.join('；'));if(idb){try{const catalog=await get('kv','catalog');if(catalog&&!await get('kv','pre-v6-catalog'))await put('kv','pre-v6-catalog',catalog);db=C.mergeCatalog(db,catalog);const saved=await get('kv','state');if(saved){state={...defaults,...C.mergeLearningStates(state,saved)};}if(!await get('kv','pre-v6-state'))await put('kv','pre-v6-state',state);if(!await get('kv','pre-v5-state'))await put('kv','pre-v5-state',state);storedPaths=new Set([...(await keys('files')),...Object.keys(window.CET_EMBEDDED_AUDIO||{})]);reservedFiles=await get('kv','reservedFiles')||[];hasLegacyRecordings=(await keys('recordings')).length>0;}catch(e){notify('读取本地记录异常：'+e.message);}}if(!currentId||!resources().some(p=>p.passageId===currentId))currentId=state.lastPassage&&resources().some(p=>p.passageId===state.lastPassage)?state.lastPassage:resources()[0]?.passageId;if(!window.CET_EMBEDDED_AUDIO&&'serviceWorker'in navigator&&location.protocol!=='file:'){navigator.serviceWorker.register('sw.js?v=7').catch(e=>console.info('离线外壳注册失败',e.message));}if(idb){progressStore=new CETProgress.Store(idb,()=>state,s=>{state={...defaults,...s};updateCounts();drawInk();},handleError);await progressStore.init(state);if(resources().some(p=>p.passageId===state.lastPassage))currentId=state.lastPassage;}engine.rate=state.rate;engine.volume=state.volume;save();initNavigation();if(progressStore){gCloudAttach();}}
 init().then(()=>{window.CET_APP_READY=true;}).catch(e=>{$('#main').innerHTML=empty('初始化失败：'+esc(e.message));handleError(e);});

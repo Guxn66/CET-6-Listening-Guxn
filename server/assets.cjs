@@ -39,6 +39,14 @@ async function installAlignedCatalog(dir){
  }
  const audit=JSON.stringify({summary:{passages:db.passages.length,decoded:db.passages.length,questions,sentences,words,'words-without-positive-time':missW,'long-quiet-start':0,'sentence-time-missing':missS,'energy-crosses-start':0,'energy-crosses-end':0},method:'wav2vec2-large-lv60k-960h-forced-alignment',calibrated:true},null,2)+'\n';
  await fs.writeFile(path.join(dir,'audio-audit.json'),audit,'utf8');
+ const SHARDS=6,per=Math.ceil(db.passages.length/SHARDS);
+ for(let k=0;k<SHARDS;k++){
+  const part={...(k===0?{schemaVersion:db.schemaVersion,exams:db.exams}:{}),passages:db.passages.slice(k*per,(k+1)*per)};
+  const pJson=JSON.stringify(part);
+  await fs.writeFile(path.join(dir,`catalog-s${k}.json`),pJson,'utf8');
+  await fs.writeFile(path.join(dir,`catalog-s${k}.js`),`(window.CET_SHARDS=window.CET_SHARDS||{})[${k}]=${pJson};\n`,'utf8');
+ }
+ console.log('Generated '+SHARDS+' parallel catalog shards');
 }
 async function main(){
  const dir=path.join(__dirname,'../dist/data');await fs.mkdir(dir,{recursive:true});
