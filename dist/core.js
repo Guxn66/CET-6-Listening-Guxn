@@ -105,7 +105,7 @@ function mergeLearningStates(local={},saved={}){
  const newer=(Number(b.updatedAt)||0)>(Number(a.updatedAt)||0)?b:a,older=newer===a?b:a;
  const array=(v)=>Array.isArray(v)?v:[];const history=new Map();
  for(const h of [...array(older.history),...array(newer.history)])if(h&&h.passageId)history.set(h.id||h.at+':'+h.passageId,h);
- const merged={...older,...newer,history:[...history.values()],answers:{...(older.answers||{}),...(newer.answers||{})},notes:{...(older.notes||{}),...(newer.notes||{})},optionMarks:{...(older.optionMarks||{}),...(newer.optionMarks||{})}};
+ const merged={...older,...newer,history:[...history.values()],answers:{...(older.answers||{}),...(newer.answers||{})},notes:{...(older.notes||{}),...(newer.notes||{})},optionMarks:{...(older.optionMarks||{}),...(newer.optionMarks||{})},reviewReasons:{...(older.reviewReasons||{}),...(newer.reviewReasons||{})},exclusions:{...(older.exclusions||{}),...(newer.exclusions||{})},savedWords:{...(older.savedWords||{}),...(newer.savedWords||{})}};
  merged.completed=[...new Set([...array(a.completed),...array(b.completed),...merged.history.map(h=>h.passageId)])];
  merged.favorites=(a.updatedAt||b.updatedAt)?array(newer.favorites):[...new Set([...array(a.favorites),...array(b.favorites)])];
  merged.studySeconds=Math.max(Number(a.studySeconds)||0,Number(b.studySeconds)||0);return merged;

@@ -1,5 +1,8 @@
 /* Store the geometry with the ink. Drawing and seeing an annotation are independent. */
 (function(g){'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const normalizedPressure=(e,previous=.5)=>e.pointerType==='pen'&&Number.isFinite(e.pressure)&&e.pressure>0?clamp(e.pressure,.08,1):previous;
+const widthAt=(base,p)=>base*(.67+.56*clamp(p??.5,.08,1));
 class InkBoard {
  constructor(canvas, app, options) {
   Object.assign(this,{canvas,app,options,active:null,frame:0,enabled:false,visible:false,penSeen:false,mode:null,touch:null,swallowClick:false});
@@ -35,7 +38,7 @@ class InkBoard {
   if(this.mode!=='pen'||this.options.blocked())return;
   this.swallowClick=false;
   if(e.pointerType==='pen'){
-   if(e.target.closest('button,a,select,textarea,summary,input:not([type="radio"])'))return;
+   if(e.target.closest('button:not(.word),a,select,textarea,summary,input:not([type="radio"])'))return;
    this.touch=null;this.start(e,this.main);return;
   }
   if(e.pointerType!=='touch'||this.active)return;
@@ -86,19 +89,19 @@ class InkBoard {
   if(this.active)return;
   const appBox=this.app.getBoundingClientRect();if(e.clientX<appBox.left||e.clientX>appBox.right)return;
   e.preventDefault();const a=this.surface(e.clientX,e.clientY),box=a?.el.getBoundingClientRect()||appBox;
-  const o=this.options,stroke={id:crypto.randomUUID(),madeAt:Date.now(),color:o.color(),erase:o.erase()||e.button===5||(e.buttons&32)!==0,width:3.2,baseWidth:box.width,layer:o.layer(),points:[]};
+  const o=this.options,stroke={id:crypto.randomUUID(),madeAt:Date.now(),color:o.color(),erase:o.erase()||e.button===5||(e.buttons&32)!==0,width:clamp(Number(o.width?.())||3.2,2,5),brush:2,baseWidth:box.width,layer:o.layer(),points:[]};
   if(a)stroke.anchor={kind:a.kind,key:a.key};
   this.active={stroke,owner:o.owner(),pointer:e.pointerId,type:e.pointerType,box,capture};
   this.point(e);try{capture.setPointerCapture(e.pointerId);}catch{}this.schedule();
  }
  point(e){
   const {stroke,box}=this.active;const x=e.clientX-box.left,y=stroke.anchor?e.clientY-box.top:e.clientY+window.scrollY;
-  const p=stroke.points.at(-1);if(!p||Math.hypot(x-p[0],y-p[1])>=.6)stroke.points.push([x,y,Math.max(.1,e.pressure||.5)]);
+  const p=stroke.points.at(-1),raw=normalizedPressure(e,p?.[2]??.5);if(!p||Math.hypot(x-p[0],y-p[1])>=(e.type==='pointerup'?.28:.42)){const pressure=p?p[2]*.66+raw*.34:raw;stroke.points.push([x,y,pressure]);}
  }
  move(e){if(!this.active||e.pointerId!==this.active.pointer)return;e.preventDefault();for(const p of e.getCoalescedEvents?.()||[])this.point(p);this.point(e);this.schedule();}
  finish(){if(!this.active)return;const {owner,pointer,stroke,capture}=this.active;this.active=null;
   try{if(capture.hasPointerCapture(pointer))capture.releasePointerCapture(pointer);}catch{}
-  if(stroke.points.length)this.options.commit(owner,stroke);
+  if(stroke.points.length){let low=Infinity,high=-Infinity;for(const p of stroke.points){low=Math.min(low,p[1]);high=Math.max(high,p[1]);}stroke.yBounds=[low,high];this.options.commit(owner,stroke);}
   this.schedule();
  }
  draw(){
@@ -115,8 +118,10 @@ class InkBoard {
    const a=stroke.anchor,k=a&&a.kind+':'+a.key;if(k&&!rects.has(k))rects.set(k,this.anchorBox(a));
    const anchor=k?rects.get(k):null;if(k&&!anchor)continue;
    const left=anchor?anchor.left-b.left:0,top=anchor?anchor.top:-window.scrollY;
+   if(stroke.yBounds&&(top+stroke.yBounds[1]<-10||top+stroke.yBounds[0]>h+10))continue;
    const scale=stroke.baseWidth>0?(anchor?.width||b.width)/stroke.baseWidth:1;
    const pts=stroke.points;ctx.globalCompositeOperation=stroke.erase?'destination-out':'source-over';
+   if(stroke.brush===2){this.drawBrush(ctx,stroke,pts,left,top,scale);continue;}
    ctx.strokeStyle=stroke.color||'#d34836';ctx.lineWidth=stroke.width||3.2;
    ctx.beginPath();ctx.moveTo(left+pts[0][0]*scale,top+pts[0][1]);
    for(let i=1;i<pts.length;i++)ctx.lineTo(left+pts[i][0]*scale,top+pts[i][1]);
@@ -124,6 +129,24 @@ class InkBoard {
   }
   ctx.globalCompositeOperation='source-over';
  }
+ drawBrush(ctx,stroke,pts,left,top,scale){
+  const mapped=p=>[left+p[0]*scale,top+p[1]],mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  ctx.strokeStyle=stroke.color||'#d34836';
+  let lastWidth=null;
+  const line=(start,control,end,pressure)=>{
+   const width=stroke.erase?16:Math.round(widthAt(stroke.width||3.2,pressure)*5)/5;
+   if(width!==lastWidth){if(lastWidth!==null)ctx.stroke();ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...start);lastWidth=width;}
+   ctx.quadraticCurveTo(...control,...end);
+  };
+  if(pts.length===1){const xy=mapped(pts[0]);line(xy,xy,[xy[0]+.08,xy[1]],pts[0][2]);ctx.stroke();return;}
+  let from=mapped(pts[0]);
+  for(let i=0;i<pts.length;i++){
+   const current=mapped(pts[i]),to=i===pts.length-1?current:mid(current,mapped(pts[i+1]));
+   line(from,current,to,pts[i][2]);from=to;
+  }
+  if(lastWidth!==null)ctx.stroke();
+ }
 }
+InkBoard.widthAt=widthAt;
 g.CETInkBoard=InkBoard;
 })(window);

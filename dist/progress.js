@@ -2,7 +2,7 @@
    state-v2 is authoritative; old v5 tabs can only overwrite the legacy mirror. */
 (function(g){'use strict';
 const copy=x=>JSON.parse(JSON.stringify(x)),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-const maps=['answers','notes','optionMarks','reviewReasons'],sets=['favorites','completed','reservedPlayed'];
+const maps=['answers','notes','optionMarks','reviewReasons','exclusions','savedWords'],sets=['favorites','completed','reservedPlayed'];
 const strokeId=s=>s?.id||JSON.stringify(s);
 function inkChanges(a={},b={}){
  const out={};for(const id of new Set([...Object.keys(a),...Object.keys(b)])){
@@ -70,7 +70,7 @@ function firstStats(history,questions){
 }
 function mergeBackup(current,incoming,options={}){
  const s=copy(current),old=copy(incoming),prefer=options.preferIncomingUntimed!==false;
- if(!(s.history?.length||s.completed?.length||s.lastPassage||Object.keys(s.answers||{}).length)){for(const k of ['theme','rate','volume','intensiveLead','lastPassage'])if(old[k]!==undefined)s[k]=old[k];}
+ if(!(s.history?.length||s.completed?.length||s.lastPassage||Object.keys(s.answers||{}).length)){for(const k of ['theme','rate','volume','intensiveLead','penWidth','lastPassage'])if(old[k]!==undefined)s[k]=old[k];}
  const h=new Map(),seen=new Set();
  // For equal/unknown timestamps, place the older-site source first; chronological order otherwise wins.
  const incomingHistory=(old.history||[]).map(h=>h&&prefer&&stamp(h.at)===Infinity?{...h,importedUntimedFirst:true}:h);
@@ -91,7 +91,7 @@ function mergeBackup(current,incoming,options={}){
   if(Object.hasOwn(out,id)||(!Object.hasOwn(currentFirst,id)&&Object.hasOwn(incomingFirst,id)))out[id]=answer;
  }
  s.answers=out;
- for(const f of ['notes','optionMarks','reviewReasons'])s[f]={...(old[f]||{}),...(s[f]||{})};
+ for(const f of ['notes','optionMarks','reviewReasons','exclusions','savedWords'])s[f]={...(old[f]||{}),...(s[f]||{})};
  for(const f of ['completed','favorites','reservedPlayed'])s[f]=[...new Set([...(s[f]||[]),...(old[f]||[])])];
  s.completed=[...new Set([...s.completed,...s.history.map(x=>x.passageId)])];s.studySeconds=Math.max(s.studySeconds||0,old.studySeconds||0);
  s.inkNotes=inkApply(old.inkNotes||{},inkChanges({},current.inkNotes||{}));return s;
@@ -100,7 +100,7 @@ function delta(a,b){const d={maps:{},sets:{},values:{},history:[],ink:inkChanges
  for(const f of maps){d.maps[f]={};for(const k of new Set([...Object.keys(a[f]||{}),...Object.keys(b[f]||{})]))if(!eq(a[f]?.[k],b[f]?.[k]))d.maps[f][k]=Object.hasOwn(b[f]||{},k)?{value:b[f][k]}:{deleted:true};}
  for(const f of sets){const x=new Set(a[f]||[]),y=new Set(b[f]||[]);d.sets[f]={add:[...y].filter(k=>!x.has(k)),remove:f==='completed'?[]:[...x].filter(k=>!y.has(k))};}
  const ids=new Set((a.history||[]).map(h=>h.id||h.at+':'+h.passageId));d.history=(b.history||[]).filter(h=>!ids.has(h.id||h.at+':'+h.passageId));
- for(const f of ['lastPassage','theme','rate','volume','randomQueue','intensiveLead'])if(!eq(a[f],b[f])&&b[f]!==undefined)d.values[f]=b[f];return d;
+ for(const f of ['lastPassage','theme','rate','volume','randomQueue','intensiveLead','penWidth','playerStacked'])if(!eq(a[f],b[f])&&b[f]!==undefined)d.values[f]=b[f];return d;
 }
 function apply(s,d){s=copy(s);for(const [f,items]of Object.entries(d.maps)){s[f]={...(s[f]||{})};for(const[k,v]of Object.entries(items)){if(v.deleted)delete s[f][k];else s[f][k]=v.value;}}
  s.inkNotes=inkApply(s.inkNotes,d.ink);for(const[f,v]of Object.entries(d.sets)){const x=new Set(s[f]||[]);v.remove.forEach(k=>x.delete(k));v.add.forEach(k=>x.add(k));s[f]=[...x];}
@@ -162,7 +162,7 @@ class Store{
      switched=true;
      if(curOwner)st.put({state:curState,meta:copy(curMeta),ink:curInk},'profile-v1:'+curOwner);
      else if(nextOwner&&saved)st.put({state:curState,ink:curInk},'profile-v1:guest');
-     const blank=()=>({...copy(this.seed),...(g.CETCloudCore?g.CETCloudCore.state():{}),inkNotes:{},reservedPlayed:[],lastPassage:undefined});
+     const blank=()=>({...copy(this.seed),...(g.CETCloudCore?g.CETCloudCore.state():{}),exclusions:{},savedWords:{},inkNotes:{},reservedPlayed:[],lastPassage:undefined});
      let outState,outMeta,outInk;
      if(!nextOwner){
       outState=saved?.state?copy(saved.state):blank();
@@ -201,6 +201,7 @@ class Store{
     st.put(meta,'cloud-v1');
     if(!meta.remote)return null;
     const doc=copy(meta.remote);
+    doc.state=g.CETCloudCore.state(doc.state);
     for(const op of meta.outbox)g.CETCloudCore.apply(doc,op);
     if(eq(g.CETCloudCore.state(s),doc.state))return null;
     const merged={...s,...doc.state};

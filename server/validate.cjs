@@ -6,16 +6,18 @@ const choice=z.enum(['A','B','C','D']);
 const map=t=>z.record(key,t);
 const note=z.array(z.string().max(6000)).length(3);
 const marks=z.array(z.strictObject({a:z.int().min(0).max(100000),b:z.int().min(1).max(100000)}).refine(m=>m.b>m.a)).max(200);
-const types={answers:choice,notes:note,reviewReasons:z.enum(['unknown','unheard']),optionMarks:marks};
+const savedWord=z.strictObject({text:z.string().min(1).max(120),passageId:key,sentenceId:key,at:z.iso.datetime().nullable().optional()});
+const types={answers:choice,notes:note,reviewReasons:z.enum(['unknown','unheard','logic','attention']),optionMarks:marks,savedWords:savedWord};
 const strings=z.array(key).max(12000);
 const attempt=z.strictObject({id:key.nullable(),passageId:key,at:z.iso.datetime().nullable(),answers:map(choice),importedUntimedFirst:z.literal(true).optional()});
 const history=z.array(attempt).max(15000);
 const seconds=z.int().min(0).max(31_536_000);
-const seed=z.strictObject({...Object.fromEntries(cloud.maps.map(f=>[f,map(types[f])])),favorites:strings,completed:strings,history,studySeconds:seconds});
+const mapSchema=(f,wrap)=>{const base=wrap(types[f]);return f==='savedWords'?base.optional():base;};
+const seed=z.strictObject({...Object.fromEntries(cloud.maps.map(f=>[f,mapSchema(f,map)])),favorites:strings,completed:strings,history,studySeconds:seconds});
 const change=t=>map(z.union([z.strictObject({value:t}),z.strictObject({deleted:z.literal(true)})]));
 const listChange=z.strictObject({add:strings,remove:strings});
 const delta=z.strictObject({
- maps:z.strictObject(Object.fromEntries(cloud.maps.map(f=>[f,change(types[f])]))),
+ maps:z.strictObject(Object.fromEntries(cloud.maps.map(f=>[f,mapSchema(f,change)]))),
  sets:z.strictObject(Object.fromEntries(cloud.sets.map(f=>[f,listChange]))),
  history,seconds
 });
